@@ -1,8 +1,14 @@
 #!/bin/bash
-# Everything needed before the pilot, in one go (login node, repo root):
-#     tmux new -s setup
-#     bash scripts/setup_all.sh
-#     (detach: Ctrl-b d   |   come back: tmux attach -t setup)
+#SBATCH --job-name=debug-eval-setup
+#SBATCH --time=06:00:00
+#SBATCH --nodes=1
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=32G
+#SBATCH --output=logs/%x_%j.out
+#SBATCH --error=logs/%x_%j.err
+
+# Everything needed before the pilot, in one go. CPU only (no GPU needed). From the repo root:
+#     sbatch scripts/setup_all.sh
 # Safe to run again: finished steps are skipped (venv exists, datasets cloned, models cached).
 # Everything is also written to logs/setup.log.
 set -euo pipefail
