@@ -1,0 +1,49 @@
+You are an expert {LANGUAGE} programmer grading a bug fix.
+
+## Task
+{TASK_DESCRIPTION}
+
+## Buggy code
+{BUGGY_CODE}
+
+## Reference (correct) code
+{REFERENCE_CODE}
+
+## Known bug explanation (may be empty)
+{BUG_EXPLANATION}
+
+## Model's answer
+{MODEL_ANSWER}
+
+## How to grade
+Compare the model's fixed code with the buggy code and the reference.
+Judge behaviour, not style: ignore formatting, comments, variable names,
+and different-but-correct ways of writing the same logic.
+
+1. syntax_ok: Would the fixed code compile/run in {LANGUAGE} without
+   syntax errors? (true / false)
+2. bug_found: Did the model change the part of the code where the
+   real bug is? (true / false)
+3. bug_fixed:
+   - "yes": the fixed code behaves the same as the reference for all
+     valid inputs described in the task
+   - "partly": the main bug is fixed, but some cases are still wrong,
+     or only one of several bugs is fixed
+   - "no": the bug is still there, or the code is wrong in a new way
+4. new_bugs: Did the fix add any new error that was not in the buggy
+   code? (true / false)
+5. rewrote_code: Did the model rewrite most of the code instead of
+   fixing the bug? (true / false)
+6. issues: List every problem you found in the model's fixed code, one
+   short item each. Quote the line of code and say what is wrong with it
+   (e.g. "`return num if j == k+1` - still compares to k+1 instead of k").
+   Use an empty list [] if there are no problems.
+
+First think through the code briefly. Then end with ONLY this JSON:
+{"syntax_ok": true/false,
+ "bug_found": true/false,
+ "bug_fixed": "yes" | "partly" | "no",
+ "new_bugs": true/false,
+ "rewrote_code": true/false,
+ "issues": ["<problem 1>", "<problem 2>"],
+ "reason": "<one short sentence summing up the verdict>"}

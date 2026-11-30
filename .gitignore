@@ -1,0 +1,16 @@
+# Datasets, results and logs stay on Ibex (download again with scripts/download_data.sh)
+data/*
+!data/.gitkeep
+results/*
+!results/.gitkeep
+logs/*
+!logs/.gitkeep
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Mac
+.DS_Store

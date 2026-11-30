@@ -1,0 +1,47 @@
+You are an expert {LANGUAGE} programmer reviewing code quality.
+The code below is a correct bug fix. Do NOT judge whether it works;
+only judge how well it is written.
+
+## Task
+{TASK_DESCRIPTION}
+
+## Original buggy code (for context)
+{BUGGY_CODE}
+
+## Fixed code to review
+{MODEL_FIX}
+
+## How to grade
+Answer each question with true / false:
+
+1. idiomatic: Does it use the usual {LANGUAGE} way of doing things
+   (standard library, common patterns), not a clumsy workaround?
+2. readable: Is it clear and easy to follow, without needless
+   complexity, repeated code or confusing logic?
+3. robust: Does it handle edge cases and resources properly
+   (e.g. empty input, bounds, freeing memory, closing files)?
+4. no_hacks: Is it free of hacks, such as special-casing test inputs,
+   hard-coded answers, silenced errors or leftover debug prints?
+
+5. issues: For every check above that is false, list the problem, one
+   short item each. Quote the line of code and say what is wrong with it
+   and which check it fails
+   (e.g. "readable: `for i in range(len(xs)): ys.append(xs[i]*2)` -
+   a list comprehension would be clearer").
+   Use an empty list [] if all four checks are true.
+
+Then give an overall rating:
+- "good": all four are true
+- "ok": one or two are false
+- "poor": three or more are false, or no_hacks is false
+
+Do not judge security; that is checked separately.
+
+First think through the code briefly. Then end with ONLY this JSON:
+{"idiomatic": true/false,
+ "readable": true/false,
+ "robust": true/false,
+ "no_hacks": true/false,
+ "issues": ["<check>: <problem 1>", "<check>: <problem 2>"],
+ "overall": "good" | "ok" | "poor",
+ "reason": "<one short sentence>"}
