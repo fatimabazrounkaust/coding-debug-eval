@@ -1,8 +1,10 @@
 #!/bin/bash
-# Put the CUDA 12.8 build of vLLM into the debug-eval venv.
+# Put a CUDA 12 build of vLLM into the debug-eval venv (12.8 if published, otherwise 12.9).
 # Why: the normal `pip install vllm` (PyPI) is built for CUDA 13 (needs libcudart.so.13),
-# but the A100 driver on Ibex supports CUDA 12.8 only. vLLM publishes "+cu128" wheels
-# on its GitHub release page; this script finds one and installs it.
+# but the A100 driver on Ibex supports CUDA 12.8 only. vLLM publishes "+cu128"
+# (or "+cu129") wheels on its GitHub release page; this script finds one and installs it.
+# A 12.9 build runs on the 12.8 driver (NVIDIA "minor version compatibility": any 12.x
+# build works on a 12.x driver); CUDA 13 does not.
 #
 #     bash scripts/install_vllm_cu128.sh            # same vLLM version as now (or 0.24.0)
 #     VLLM_VERSION=0.23.0 bash scripts/install_vllm_cu128.sh   # a specific version
@@ -12,9 +14,9 @@ source scripts/env.sh
 activate_python
 
 VLLM_VERSION=${VLLM_VERSION:-$(python -c "import importlib.metadata as m; print(m.version('vllm').split('+')[0])" 2>/dev/null || echo 0.24.0)}
-echo "Looking for the CUDA 12.8 wheel of vLLM $VLLM_VERSION ..."
+echo "Looking for a CUDA 12.8 or 12.9 wheel of vLLM $VLLM_VERSION ..."
 
-WHEEL_URL=$(python - "$VLLM_VERSION" <<'EOF'
+FOUND=$(python - "$VLLM_VERSION" <<'EOF'
 import json, sys, urllib.request
 version = sys.argv[1]
 url = f"https://api.github.com/repos/vllm-project/vllm/releases/tags/v{version}"
@@ -23,16 +25,18 @@ try:
 except Exception as e:
     sys.exit(f"Could not read {url}: {e}")
 names = [a["name"] for a in assets if a["name"].endswith(".whl") and "x86_64" in a["name"]]
-for a in assets:
-    if a["name"].endswith(".whl") and "x86_64" in a["name"] and "+cu128" in a["name"]:
-        print(a["browser_download_url"]); break
-else:
-    sys.exit("No +cu128 x86_64 wheel for v" + version + ". Wheels on that release:\n  " + "\n  ".join(names or ["(none)"]))
+for variant in ("cu128", "cu129"):
+    for a in assets:
+        if a["name"] in names and f"+{variant}" in a["name"]:
+            print(variant, a["browser_download_url"]); sys.exit(0)
+sys.exit("No +cu128 or +cu129 x86_64 wheel for v" + version + ". Wheels on that release:\n  " + "\n  ".join(names or ["(none)"]))
 EOF
 )
+VARIANT=${FOUND%% *}
+WHEEL_URL=${FOUND#* }
 echo "Installing $WHEEL_URL"
-# --torch-backend=cu128 keeps torch (and its CUDA libraries) on the CUDA 12.8 build.
-uv pip install --reinstall-package vllm "$WHEEL_URL" --torch-backend=cu128
+# --torch-backend keeps torch (and its CUDA libraries) on the same CUDA 12 version as vLLM.
+uv pip install --reinstall-package vllm --reinstall-package torch "$WHEEL_URL" --torch-backend="$VARIANT"
 
 # Check: torch is a CUDA 12 build AND vLLM's compiled CUDA parts load
 # (this is the import that failed with libcudart.so.13 in the pilot).
