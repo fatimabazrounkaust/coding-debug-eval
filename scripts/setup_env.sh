@@ -13,13 +13,8 @@ fi
 python3 -m venv "$VENV"
 source "$VENV/bin/activate"
 pip install --upgrade pip uv
-# uv picks the torch build that matches CUDA 12.8, so vLLM and torch agree.
-uv pip install vllm --torch-backend=cu128
 uv pip install -r requirements.txt
+# vLLM's CUDA 12.8 build (the PyPI one needs CUDA 13); also checks that it loads.
+bash scripts/install_vllm_cu128.sh
 
-python - <<'EOF'
-import torch, vllm
-print("vLLM", vllm.__version__, "| torch", torch.__version__, "| built for CUDA", torch.version.cuda)
-assert torch.version.cuda and torch.version.cuda.startswith("12."), "torch is not a CUDA 12 build: the A100s will not see it"
-EOF
 echo "Done. (The GPU itself is checked at the start of each job; the login node has none.)"

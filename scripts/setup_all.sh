@@ -19,9 +19,14 @@ source scripts/env.sh
 echo "===== Setup started: $(date)"
 
 echo "===== 1/3 Python environment"
-if [ -f "$VENV/bin/activate" ]; then
-    echo "$VENV already exists, skipping"
+if [ -f "$VENV/bin/activate" ] && (module load python/3.12.1; unset PYTHONPATH; source "$VENV/bin/activate"; \
+        python -c "import vllm, vllm._C, torch, yaml, tqdm") > /dev/null 2>&1; then
+    echo "$VENV is complete, skipping"
 else
+    if [ -d "$VENV" ]; then
+        echo "$VENV is incomplete (an earlier install was cut short): deleting and reinstalling"
+        rm -rf "$VENV"
+    fi
     bash scripts/setup_env.sh
 fi
 
