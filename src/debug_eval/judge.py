@@ -107,6 +107,7 @@ def main():
             f.write(json.dumps({
                 "task_id": row["task_id"], "model_key": args.model_key,
                 "judge": judge_cfg["hf_id"],
+                "judge_prompts": [judge_cfg["prompts"]["correctness"], judge_cfg["prompts"]["best_practice"]],
                 "correctness": correct,            # None = judge JSON unreadable twice
                 "judge_pass": bool(correct and is_pass(correct)),
                 "best_practice": best,             # None if not a pass (or unreadable)

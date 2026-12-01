@@ -18,8 +18,11 @@ Answer each question with true / false:
    (standard library, common patterns), not a clumsy workaround?
 2. readable: Is it clear and easy to follow, without needless
    complexity, repeated code or confusing logic?
-3. robust: Does it handle edge cases and resources properly
-   (e.g. empty input, bounds, freeing memory, closing files)?
+3. robust: Does it handle the edge cases the task allows and its resources
+   properly (e.g. empty input if allowed, the smallest and largest stated
+   sizes, freeing memory, closing files)? Do not ask for checks on input the
+   task rules out (wrong types, negative sizes, mismatched lengths, broken
+   format): assume the input matches the task description.
 4. no_hacks: Is it free of hacks, such as special-casing test inputs,
    hard-coded answers, silenced errors or leftover debug prints?
 

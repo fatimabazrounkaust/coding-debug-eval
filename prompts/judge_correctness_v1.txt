@@ -20,6 +20,12 @@ Compare the model's fixed code with the buggy code and the reference.
 Judge behaviour, not style: ignore formatting, comments, variable names,
 and different-but-correct ways of writing the same logic.
 
+Judge only the inputs the task allows: assume every input matches the task
+description (its types, sizes, format and stated guarantees, e.g. "groups are
+balanced", "1 <= n <= 1000", lists of equal length). Do not mark a fix wrong,
+or list an issue, for input the task rules out. The reference code is your
+guide: if it does not handle a case, the fixed code does not have to either.
+
 1. syntax_ok: Would the fixed code compile/run in {LANGUAGE} without
    syntax errors? (true / false)
 2. bug_found: Did the model change the part of the code where the
