@@ -48,5 +48,12 @@ for mod in ("vllm._C", "vllm._C_stable_libtorch"):
         importlib.import_module(mod)
     except ModuleNotFoundError:
         pass  # this module does not exist in every vLLM version
+    except ImportError as e:
+        if "libcuda.so" not in str(e):
+            raise  # e.g. libcudart.so.13 = wrong CUDA build: a real problem
+        # libcuda.so is the GPU driver: only GPU nodes have it, so this check
+        # can't finish on the login node. The pilot job checks it on the A100.
+        print(f"Note: {mod} needs the GPU driver; not on this node, checked in the GPU job instead")
+        break
 print("OK: vLLM", vllm.__version__, "| torch", torch.__version__, "| CUDA", torch.version.cuda)
 EOF
