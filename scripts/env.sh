@@ -5,22 +5,12 @@ VENV=/ibex/user/$USER/venvs/debug-eval
 export HF_HOME=/ibex/user/$USER/hf_cache        # model downloads go here (not the small home quota)
 export PYTHONPATH_REPO=src                       # our code; set after `unset PYTHONPATH`
 
-load_cuda() {
-    # vLLM compiles a few GPU kernels at start-up and needs nvcc (the CUDA compiler).
-    # Use the CUDA module closest to our vLLM/torch build (12.9), else 12.8, else the default.
-    for m in cuda/12.9 cuda/12.9.1 cuda/12.8 cuda/12.8.1 cuda; do
-        if module load "$m" > /dev/null 2>&1 && command -v nvcc > /dev/null; then break; fi
-    done
-    if command -v nvcc > /dev/null; then
-        export CUDA_HOME=$(dirname "$(dirname "$(command -v nvcc)")")
-        echo "CUDA compiler: $(nvcc --version | tail -1)  (CUDA_HOME=$CUDA_HOME)"
-    else
-        echo "WARNING: no nvcc found (module avail cuda); vLLM may fail to start"
-    fi
-}
+# vLLM's FlashInfer sampler compiles a GPU kernel at start-up and needs nvcc (CUDA compiler).
+# Ibex has no CUDA 12.9 module (only up to 12.4) and the venv's nvcc is CUDA 13, so use
+# vLLM's built-in PyTorch sampler instead: no compiling, same output at temperature 0.
+export VLLM_USE_FLASHINFER_SAMPLER=0
 
 activate_python() {
-    load_cuda
     module load python/3.12.1
     unset PYTHONPATH                             # Ibex's module overrides the venv otherwise
     if [ ! -f "$VENV/bin/activate" ]; then
