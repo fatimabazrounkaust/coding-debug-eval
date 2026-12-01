@@ -1,3 +1,6 @@
-# vLLM is installed separately by scripts/setup_env.sh (it needs the CUDA 12.8 build).
+# vLLM is installed separately by scripts/install_vllm_cu128.sh (it needs a CUDA 12 build).
 pyyaml
 tqdm
+# transformers 5.15+ makes Gemma 4's head_dim "per layer", and vLLM 0.24 cannot start
+# Gemma 4 with it (AmbiguousGlobalPerLayerAttributeError). Keep below 5.15 for vLLM 0.24.
+transformers<5.15
