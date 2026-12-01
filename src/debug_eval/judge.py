@@ -14,6 +14,7 @@ Resumable: tasks already judged are skipped.
 """
 import argparse
 import json
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 from tqdm import tqdm
@@ -62,6 +63,7 @@ def main():
     ap.add_argument("--dataset", required=True)
     ap.add_argument("--model-key", required=True, help="the model whose answers are judged")
     ap.add_argument("--port", type=int, default=8000)
+    ap.add_argument("--workers", type=int, default=1, help="requests sent to vLLM at the same time")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
 
@@ -85,37 +87,42 @@ def main():
     todo = [r for r in rows if r["task_id"] not in skip]
     print(f"Judging {args.model_key} on {args.dataset}: {len(todo)} to do -> {out}")
 
-    with open(out, "a", encoding="utf-8") as f:
-        for row in tqdm(todo, desc="judge"):
-            try:
-                p1 = fill(prompt_correct, {
+    def judge_one(row):
+        try:
+            p1 = fill(prompt_correct, {
+                "LANGUAGE": row["language"], "TASK_DESCRIPTION": row["task_description"],
+                "BUGGY_CODE": row["buggy_code"], "REFERENCE_CODE": row["reference_code"],
+                "BUG_EXPLANATION": row["bug_explanation"], "MODEL_ANSWER": row["answer"]})
+            correct, raw1, s1 = ask(client, p1, "bug_fixed")
+
+            best, raw2, s2 = None, "", 0.0
+            if correct and is_pass(correct):
+                p2 = fill(prompt_best, {
                     "LANGUAGE": row["language"], "TASK_DESCRIPTION": row["task_description"],
-                    "BUGGY_CODE": row["buggy_code"], "REFERENCE_CODE": row["reference_code"],
-                    "BUG_EXPLANATION": row["bug_explanation"], "MODEL_ANSWER": row["answer"]})
-                correct, raw1, s1 = ask(client, p1, "bug_fixed")
+                    "BUGGY_CODE": row["buggy_code"], "MODEL_FIX": row["fixed_code"]})
+                best, raw2, s2 = ask(client, p2, "overall")
+        except Exception as e:  # server error: skip, retried when the job is resubmitted
+            print(f"  ERROR on {row['task_id']}: {e}")
+            return None
+        return {
+            "task_id": row["task_id"], "model_key": args.model_key,
+            "judge": judge_cfg["hf_id"],
+            "judge_prompts": [judge_cfg["prompts"]["correctness"], judge_cfg["prompts"]["best_practice"]],
+            "correctness": correct,            # None = judge JSON unreadable twice
+            "judge_pass": bool(correct and is_pass(correct)),
+            "best_practice": best,             # None if not a pass (or unreadable)
+            "raw_correctness": raw1 if correct is None else "",
+            "raw_best_practice": raw2 if (raw2 and best is None) else "",
+            "judge_seconds": round(s1 + s2, 2),
+        }
 
-                best, raw2, s2 = None, "", 0.0
-                if correct and is_pass(correct):
-                    p2 = fill(prompt_best, {
-                        "LANGUAGE": row["language"], "TASK_DESCRIPTION": row["task_description"],
-                        "BUGGY_CODE": row["buggy_code"], "MODEL_FIX": row["fixed_code"]})
-                    best, raw2, s2 = ask(client, p2, "overall")
-            except Exception as e:  # server error: skip, retried when the job is resubmitted
-                print(f"  ERROR on {row['task_id']}: {e}")
-                continue
-
-            f.write(json.dumps({
-                "task_id": row["task_id"], "model_key": args.model_key,
-                "judge": judge_cfg["hf_id"],
-                "judge_prompts": [judge_cfg["prompts"]["correctness"], judge_cfg["prompts"]["best_practice"]],
-                "correctness": correct,            # None = judge JSON unreadable twice
-                "judge_pass": bool(correct and is_pass(correct)),
-                "best_practice": best,             # None if not a pass (or unreadable)
-                "raw_correctness": raw1 if correct is None else "",
-                "raw_best_practice": raw2 if (raw2 and best is None) else "",
-                "judge_seconds": round(s1 + s2, 2),
-            }, ensure_ascii=False) + "\n")
-            f.flush()
+    with open(out, "a", encoding="utf-8") as f, ThreadPoolExecutor(args.workers) as pool:
+        futures = [pool.submit(judge_one, r) for r in todo]
+        for fut in tqdm(as_completed(futures), total=len(futures), desc="judge"):
+            result = fut.result()
+            if result is not None:
+                f.write(json.dumps(result, ensure_ascii=False) + "\n")
+                f.flush()
     print("Done.")
 
 

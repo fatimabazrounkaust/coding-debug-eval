@@ -37,12 +37,21 @@ WHEEL_URL=${FOUND#* }
 echo "Installing $WHEEL_URL"
 # --torch-backend keeps torch (and its CUDA libraries) on the same CUDA 12 version as vLLM.
 uv pip install --reinstall-package vllm --reinstall-package torch "$WHEEL_URL" --torch-backend="$VARIANT"
+# torchvision and torchaudio must use the same CUDA build as torch, or vLLM fails at start
+# ("PyTorch and TorchAudio were compiled with different CUDA versions"). Same versions, same CUDA.
+TV=$(python -c "import importlib.metadata as m; print(m.version('torchvision').split('+')[0])")
+TA=$(python -c "import importlib.metadata as m; print(m.version('torchaudio').split('+')[0])")
+uv pip install --reinstall-package torchvision --reinstall-package torchaudio \
+    "torchvision==$TV" "torchaudio==$TA" --torch-backend="$VARIANT"
 
 # Check: torch is a CUDA 12 build AND vLLM's compiled CUDA parts load
 # (this is the import that failed with libcudart.so.13 in the pilot).
 python - <<'EOF'
-import importlib, torch, vllm
+import importlib, torch, torchvision, torchaudio, vllm
 assert torch.version.cuda.startswith("12."), f"torch is built for CUDA {torch.version.cuda}, not 12.x"
+for lib in (torchvision, torchaudio):  # their "+cuXXX" tag must match torch's
+    tag = lib.__version__.split("+")[-1]
+    assert tag == torch.__version__.split("+")[-1], f"{lib.__name__} {lib.__version__} does not match torch {torch.__version__}"
 for mod in ("vllm._C", "vllm._C_stable_libtorch"):
     try:
         importlib.import_module(mod)

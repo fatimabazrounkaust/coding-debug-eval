@@ -107,3 +107,29 @@ def load_debugbench(languages=None, limit=None, data_dir=DATA_DIR):
 def load_tasks(dataset, languages=None, limit=None, data_dir=DATA_DIR):
     loaders = {"mdeval": load_mdeval, "debugbench": load_debugbench}
     return loaders[dataset](languages=languages, limit=limit, data_dir=data_dir)
+
+
+def balanced_sample(tasks, per_language, seed=0):
+    """Pick up to `per_language` tasks per language, spread evenly over the bug types (subtype).
+
+    Takes one task from each bug type in turn (round robin) until the language has enough,
+    so rare bug types are not drowned out by common ones. Same seed = same tasks every run,
+    so every model gets exactly the same sample.
+    """
+    import random
+    rng = random.Random(seed)
+    by_lang = {}
+    for t in tasks:
+        by_lang.setdefault(t["language"], {}).setdefault(t["subtype"] or t["category"], []).append(t)
+    picked = []
+    for lang in sorted(by_lang):
+        groups = [sorted(g, key=lambda t: t["task_id"]) for _, g in sorted(by_lang[lang].items())]
+        for g in groups:
+            rng.shuffle(g)
+        chosen = []
+        while len(chosen) < per_language and any(groups):
+            for g in groups:
+                if g and len(chosen) < per_language:
+                    chosen.append(g.pop())
+        picked += sorted(chosen, key=lambda t: t["task_id"])
+    return picked

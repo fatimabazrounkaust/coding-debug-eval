@@ -11,12 +11,13 @@ so a job that times out can simply be resubmitted.
 """
 import argparse
 import json
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 from tqdm import tqdm
 
 from .config import load_config, model_settings
-from .datasets import load_tasks
+from .datasets import balanced_sample, load_tasks
 from .extract import extract_explanation, extract_fixed_code
 from .llm import DryRunClient, VLLMClient
 
@@ -39,6 +40,9 @@ def main():
     ap.add_argument("--languages", nargs="*", help="e.g. Python C++ (default: all)")
     ap.add_argument("--limit", type=int, help="first N tasks only")
     ap.add_argument("--per-category", type=int, help="first N tasks of each bug category (pilot)")
+    ap.add_argument("--sample-per-language", type=int,
+                    help="balanced sample: N tasks per language, spread over bug types (same for every model)")
+    ap.add_argument("--workers", type=int, default=1, help="requests sent to vLLM at the same time")
     ap.add_argument("--run-name", required=True)
     ap.add_argument("--port", type=int, default=8000)
     ap.add_argument("--dry-run", action="store_true")
@@ -56,6 +60,8 @@ def main():
                 picked.append(t)
                 count[t["category"]] = count.get(t["category"], 0) + 1
         tasks = picked
+    if args.sample_per_language:
+        tasks = balanced_sample(tasks, args.sample_per_language)
     out = answers_path(args.run_name, args.dataset, args.model_key)
     out.parent.mkdir(parents=True, exist_ok=True)
     skip = done_ids(out)
@@ -77,29 +83,37 @@ def main():
                             temperature=gen["temperature"], max_tokens=gen["max_tokens"],
                             chat_kwargs=settings.get("chat_kwargs"))
 
-    with open(out, "a", encoding="utf-8") as f:
-        for task in tqdm(todo, desc=args.model_key):
-            try:
-                answer, seconds, usage = client.chat(task["messages"])
-                error = ""
-            except Exception as e:  # keep going; the failed task is retried on resubmission
-                print(f"  ERROR on {task['task_id']}: {e}")
-                continue
-            row = {k: v for k, v in task.items() if k != "messages"}
-            row.update({
-                "model_key": args.model_key,
-                "hf_id": settings["hf_id"],
-                "precision": settings.get("precision", ""),
-                "prompt": task["messages"],
-                "answer": answer,
-                "fixed_code": extract_fixed_code(answer, task["answer_format"]),
-                "model_explanation": extract_explanation(answer),
-                "seconds": round(seconds, 3),
-                "output_tokens": usage.get("completion_tokens"),
-                "error": error,
-            })
-            f.write(json.dumps(row, ensure_ascii=False) + "\n")
-            f.flush()
+    def answer_one(task):
+        try:
+            answer, seconds, usage = client.chat(task["messages"])
+        except Exception as e:  # keep going; the failed task is retried on resubmission
+            print(f"  ERROR on {task['task_id']}: {e}")
+            return None
+        row = {k: v for k, v in task.items() if k != "messages"}
+        row.update({
+            "model_key": args.model_key,
+            "hf_id": settings["hf_id"],
+            "precision": settings.get("precision", ""),
+            "prompt": task["messages"],
+            "answer": answer,
+            "fixed_code": extract_fixed_code(answer, task["answer_format"]),
+            "model_explanation": extract_explanation(answer),
+            "seconds": round(seconds, 3),      # includes waiting in vLLM's queue when --workers > 1
+            "workers": args.workers,
+            "output_tokens": usage.get("completion_tokens"),
+            "error": "",
+        })
+        return row
+
+    # Several requests at once: vLLM batches them on the GPU. Rows are written as they finish
+    # (one writer, so lines never mix); the order in the file does not matter.
+    with open(out, "a", encoding="utf-8") as f, ThreadPoolExecutor(args.workers) as pool:
+        futures = [pool.submit(answer_one, t) for t in todo]
+        for fut in tqdm(as_completed(futures), total=len(futures), desc=args.model_key):
+            row = fut.result()
+            if row is not None:
+                f.write(json.dumps(row, ensure_ascii=False) + "\n")
+                f.flush()
     print("Done.")
 
 

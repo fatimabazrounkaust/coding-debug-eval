@@ -2,8 +2,8 @@
 # Download models to $HF_HOME on the LOGIN node (GPU nodes are for running, not downloading).
 #     bash scripts/download_models.sh qwen3.8-27b gpt-oss-120b      # the pilot needs these two
 #     bash scripts/download_models.sh all                           # every model + the judge
-# Stops at the first name that does not exist on Hugging Face (some names in configs/models.yaml
-# are marked check_id: true because I could not confirm them).
+# A model that fails (wrong name, network cut, licence not accepted) is reported and skipped;
+# the list of unfinished models is printed at the end. Running again resumes where it stopped.
 # Gated models (Gemma): accept the licence on huggingface.co first, then run `hf auth login`.
 set -euo pipefail
 source scripts/env.sh
@@ -16,13 +16,19 @@ else
 fi
 [ -z "$KEYS" ] && { echo "Give model keys or 'all'"; exit 1; }
 
+FAILED=""
 for key in $KEYS; do
     hf_id=$(setting "$key" hf_id)
     echo "=== $key -> $hf_id"
+    # Run again = resume: files already downloaded are skipped.
     if ! hf download "$hf_id" > /dev/null; then
-        echo "ERROR: could not download $hf_id. Check the exact name on huggingface.co and fix configs/models.yaml."
-        exit 1
+        echo "ERROR: $hf_id did not finish (see the hf error just above). Moving on to the next model."
+        FAILED="$FAILED $key"
     fi
-    du -sh "$HF_HOME/hub/models--${hf_id//\//--}" 2>/dev/null || true
 done
+if [ -n "$FAILED" ]; then
+    echo "Not finished:$FAILED"
+    echo "Run again for these:  bash scripts/download_models.sh$FAILED"
+    exit 1
+fi
 echo "All downloads done."
