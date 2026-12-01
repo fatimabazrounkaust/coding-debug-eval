@@ -20,7 +20,7 @@ from pathlib import Path
 from tqdm import tqdm
 
 from .config import load_config
-from .extract import extract_json
+from .extract import extract_json, strip_thinking
 from .generate import answers_path, done_ids
 from .llm import DryRunClient, VLLMClient
 
@@ -92,7 +92,7 @@ def main():
             p1 = fill(prompt_correct, {
                 "LANGUAGE": row["language"], "TASK_DESCRIPTION": row["task_description"],
                 "BUGGY_CODE": row["buggy_code"], "REFERENCE_CODE": row["reference_code"],
-                "BUG_EXPLANATION": row["bug_explanation"], "MODEL_ANSWER": row["answer"]})
+                "BUG_EXPLANATION": row["bug_explanation"], "MODEL_ANSWER": strip_thinking(row["answer"])})
             correct, raw1, s1 = ask(client, p1, "bug_fixed")
 
             best, raw2, s2 = None, "", 0.0

@@ -18,7 +18,7 @@ from tqdm import tqdm
 
 from .config import load_config, model_settings
 from .datasets import balanced_sample, load_tasks
-from .extract import extract_explanation, extract_fixed_code
+from .extract import extract_explanation, extract_fixed_code, strip_thinking
 from .llm import DryRunClient, VLLMClient
 
 
@@ -95,7 +95,8 @@ def main():
             "hf_id": settings["hf_id"],
             "precision": settings.get("precision", ""),
             "prompt": task["messages"],
-            "answer": answer,
+            "answer": answer,                  # raw, including any thinking
+            "thinking_chars": len(answer or "") - len(strip_thinking(answer)),
             "fixed_code": extract_fixed_code(answer, task["answer_format"]),
             "model_explanation": extract_explanation(answer),
             "seconds": round(seconds, 3),      # includes waiting in vLLM's queue when --workers > 1
