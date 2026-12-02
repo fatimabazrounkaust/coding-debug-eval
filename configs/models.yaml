@@ -1,4 +1,6 @@
-# Models for the debugging evaluation. Every model is served by vLLM on 1 A100 80 GB.
+# Models for the debugging evaluation.
+# Single-GPU group: served by vLLM on 1 A100 80 GB. Big multi-GPU group (DeepSeek V4-Flash,
+# GLM-4.7, Kimi K2.6): added once the DeepSeek V4 Ollama test is in.
 # hf_id: the Hugging Face repo to download and serve.
 # check_id: true = I could not confirm the exact Hugging Face name; check it on huggingface.co
 #           before downloading (run scripts/download_models.sh, it stops if the name is wrong).
@@ -7,10 +9,10 @@
 #            so vLLM loads them text only (we send no images; the image warm-up crashed the pilot).
 
 models:
-  # ---------- Big (27B and up) ----------
+  # ---------- Single GPU (results from the run of Dec 1) ----------
   qwen3.8-27b:
     hf_id: Qwen/Qwen3.8-27B
-    size: big
+    size: single_gpu
     family: Qwen
     type: general
     precision: bf16
@@ -18,23 +20,15 @@ models:
     vllm_args: '--max-model-len 32768 --limit-mm-per-prompt {"image":0,"video":0}'   # text only: image/video input off
   gemma4-31b:
     hf_id: google/gemma-4-31B-it
-    size: big
+    size: single_gpu
     family: Gemma
     type: general
     precision: bf16
     chat_kwargs: {enable_thinking: false}
     vllm_args: '--max-model-len 32768 --limit-mm-per-prompt {"image":0,"video":0}'   # text only: image/video input off
-  glm4.7-flash:
-    hf_id: zai-org/GLM-4.7-Flash
-    size: big
-    family: GLM
-    type: coding and agents
-    precision: bf16
-    chat_kwargs: {enable_thinking: false}
-    vllm_args: "--max-model-len 32768"
   nemotron3.5-lightning:
     hf_id: nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16
-    size: big
+    size: single_gpu
     family: Nemotron
     type: general
     precision: bf16
@@ -42,45 +36,11 @@ models:
     vllm_args: "--max-model-len 32768 --trust-remote-code"
   qwen3-coder-next:
     hf_id: cyankiwi/Qwen3-Coder-Next-AWQ-4bit   # 4-bit AWQ of Qwen/Qwen3-Coder-Next (80B MoE, 3B active)
-    size: big
+    size: single_gpu
     family: Qwen
     type: coding specialist
     precision: 4-bit
     vllm_args: "--max-model-len 32768"
-  kimi-dev-72b:
-    hf_id: QuantTrio/Kimi-Dev-72B-GPTQ-Int4     # 4-bit GPTQ of moonshotai/Kimi-Dev-72B
-    size: big
-    family: Kimi
-    type: coding specialist
-    precision: 4-bit
-    vllm_args: "--max-model-len 32768"
-
-  # ---------- Small (9-12B) ----------
-  qwen3.5-9b:
-    hf_id: Qwen/Qwen3.5-9B
-    size: small
-    family: Qwen
-    type: general
-    precision: bf16
-    chat_kwargs: {enable_thinking: false}
-    vllm_args: '--max-model-len 32768 --limit-mm-per-prompt {"image":0,"video":0}'   # text only: image/video input off
-  gemma4-12b:
-    hf_id: google/gemma-4-12B-it          # "12B Unified": text, image, audio, video in one model
-    size: small
-    family: Gemma
-    type: general
-    precision: bf16
-    chat_kwargs: {enable_thinking: false}
-    vllm_args: '--max-model-len 32768 --limit-mm-per-prompt {"image":0,"video":0,"audio":0}'   # text only: image/video/audio input off
-  glm4.6v-flash:
-    hf_id: zai-org/GLM-4.6V-Flash
-    size: small
-    family: GLM
-    type: vision + text (text only here)
-    precision: bf16
-    chat_kwargs: {enable_thinking: false}
-    vllm_args: '--max-model-len 32768 --limit-mm-per-prompt {"image":0,"video":0}'   # text only: image/video input off
-
 # The judge: scores every answer (correctness) and every passing fix (best practice).
 judge:
   key: gpt-oss-120b

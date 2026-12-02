@@ -8,7 +8,7 @@ left out and counted in their own column, so they never pass silently as failure
 Files written to results/<run-name>/:
   summary.csv              per dataset × model: fix rate, tests, agreement, best practice, speed, fix size
   summary_overall.csv      per model, both datasets together, with size group and rank
-  summary_groups.csv       big vs small: mean fix rate per dataset and per bug category
+  summary_groups.csv       per size group (single_gpu / multi_gpu): mean fix rate per dataset and bug category
   summary_by_category.csv  per dataset × model × bug category
   summary_by_language.csv  per dataset × model × language (MdEval Python also has test pass)
   summary_by_difficulty.csv  DebugBench: per model × easy/medium/hard
@@ -80,6 +80,8 @@ def print_table(title, rows):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--run-name", required=True)
+    ap.add_argument("--all", action="store_true",
+                    help="include models no longer in configs/models.yaml (their results are kept)")
     args = ap.parse_args()
     run = Path("results") / args.run_name
     cfg_models = load_config()["models"]
@@ -90,6 +92,8 @@ def main():
 
     for ans_file in sorted(run.glob("answers/*/*.jsonl")):
         dataset, model = ans_file.parent.name, ans_file.stem
+        if model not in cfg_models and not args.all:
+            continue
         answers = read_jsonl(ans_file)
         tests = read_jsonl(run / "tests" / dataset / f"{model}.jsonl")
         judged = read_jsonl(run / "judged" / dataset / f"{model}.jsonl")
@@ -154,10 +158,10 @@ def main():
     for i, r in enumerate(overall_rows, 1):
         r["rank"] = i
 
-    # Big vs small: mean of the models' fix rates (each model counts once)
+    # Per size group (single_gpu vs multi_gpu): mean of the models' fix rates (each model counts once)
     groups = []
     def add_group(label, rows, key=None):
-        for size in ("big", "small"):
+        for size in sorted({r["size"] for r in rows}):
             vals = [r["judge_fix_%"] for r in rows if r["size"] == size and r["judge_fix_%"] is not None]
             if vals:
                 groups.append({"scope": label, "size": size, "models": len(vals),
@@ -171,7 +175,7 @@ def main():
 
     outputs = [("summary.csv", "Per dataset and model", summary),
                ("summary_overall.csv", "Overall (both datasets)", overall_rows),
-               ("summary_groups.csv", "Big vs small", groups),
+               ("summary_groups.csv", "By size group", groups),
                ("summary_agreement.csv", "Judge vs tests (MdEval Python)", agreement),
                ("summary_by_category.csv", "By bug category", by_cat),
                ("summary_by_difficulty.csv", "DebugBench by difficulty", by_diff),
