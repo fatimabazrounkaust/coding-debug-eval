@@ -87,7 +87,7 @@ judge:
   hf_id: openai/gpt-oss-120b
   precision: native 4-bit (MXFP4)
   reasoning_effort: high
-  vllm_args: "--max-model-len 32768"
+  vllm_args: "--max-model-len 65536"   # room for long answers + high reasoning
   prompts:
     correctness: prompts/judge_correctness_v1.txt
     best_practice: prompts/judge_best_practice_v1.txt

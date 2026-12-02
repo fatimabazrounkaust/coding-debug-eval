@@ -64,6 +64,11 @@ def main():
     ap.add_argument("--model-key", required=True, help="the model whose answers are judged")
     ap.add_argument("--port", type=int, default=8000)
     ap.add_argument("--workers", type=int, default=1, help="requests sent to vLLM at the same time")
+    ap.add_argument("--max-tokens", type=int, default=JUDGE_MAX_TOKENS,
+                    help="judge's answer limit (its reasoning counts too)")
+    ap.add_argument("--rejudge-failed", action="store_true",
+                    help="judge again only the answers whose verdict could not be read "
+                         "(old rows are kept in <model>.jsonl.before_rejudge)")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
 
@@ -76,13 +81,22 @@ def main():
             DRY_BEST if "idiomatic" in m[0]["content"] else DRY_CORRECT))
     else:
         client = VLLMClient(f"http://127.0.0.1:{args.port}/v1", model=judge_cfg["hf_id"],
-                            temperature=0.0, max_tokens=JUDGE_MAX_TOKENS,
+                            temperature=0.0, max_tokens=args.max_tokens,
                             reasoning_effort=judge_cfg["reasoning_effort"])
 
     src = answers_path(args.run_name, args.dataset, args.model_key)
     rows = [json.loads(l) for l in open(src, encoding="utf-8") if l.strip()]
     out = Path("results") / args.run_name / "judged" / args.dataset / f"{args.model_key}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
+    if args.rejudge_failed and out.exists():
+        old = [json.loads(l) for l in open(out, encoding="utf-8") if l.strip()]
+        unreadable = lambda r: r["correctness"] is None or (r["judge_pass"] and r["best_practice"] is None)
+        keep = [r for r in old if not unreadable(r)]
+        backup = out.with_name(out.name + ".before_rejudge")
+        if not backup.exists():
+            backup.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in old), encoding="utf-8")
+        out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in keep), encoding="utf-8")
+        print(f"Re-judging {len(old) - len(keep)} unreadable verdicts (old file kept as {backup.name})")
     skip = done_ids(out)
     todo = [r for r in rows if r["task_id"] not in skip]
     print(f"Judging {args.model_key} on {args.dataset}: {len(todo)} to do -> {out}")
