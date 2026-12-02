@@ -65,7 +65,10 @@ if [ -n "${GGUF_DIR:-}" ]; then
     [ -n "$FIRST" ] || fail "no .gguf files in $GGUF_DIR"
     echo "Importing $(ls "$GGUF_DIR"/*.gguf | wc -l) GGUF file(s) from $GGUF_DIR (first: $(basename "$FIRST"))"
     MODEL=deepseek-v4-flash-q4
-    printf 'FROM %s\n' "$FIRST" > "logs/Modelfile_dsv4_${SLURM_JOB_ID:-local}"
+    # Split GGUF: Ollama needs every shard. A wildcard matching all parts, as its docs say.
+    PATTERN="$(dirname "$FIRST")/$(basename "$FIRST" | sed 's/-00001-of-/-*-of-/')"
+    printf 'FROM %s\n' "$PATTERN" > "logs/Modelfile_dsv4_${SLURM_JOB_ID:-local}"
+    echo "Modelfile: $(cat "logs/Modelfile_dsv4_${SLURM_JOB_ID:-local}")"
     start=$(date +%s)
     singularity exec instance://"$INSTANCE" ollama create "$MODEL" -f "logs/Modelfile_dsv4_${SLURM_JOB_ID:-local}" 2>&1 | tail -5 \
         || fail "ollama create failed (see above)"
