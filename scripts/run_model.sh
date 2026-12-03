@@ -11,6 +11,7 @@
 #   DebugBench: balanced sample, 300 per language (C++, Java, Python), spread over the bug types
 # SMOKE=yes: 1 MdEval task per language + 2 DebugBench per language (26 tasks), run "smoke".
 # Resumable: resubmit the same model; finished tasks are skipped.
+# JUDGE_ONLY=yes (in the environment when you run submit.sh): skip the answers step.
 
 set -euo pipefail
 mkdir -p logs
@@ -36,11 +37,13 @@ echo "Date: $(date)  Nodes: ${SLURM_JOB_NODELIST:-$(hostname)}"
 nvidia-smi --query-gpu=name,memory.total --format=csv
 python -c "import torch; assert torch.cuda.is_available(), 'torch cannot see the GPU'; print('GPUs on this node:', torch.cuda.device_count())"
 
-# ---- 1. answers ----
-start_server "$MODEL" "$PORT"
-python -m debug_eval.generate --model-key "$MODEL" --dataset mdeval     $MD_SAMPLE --run-name "$RUN" --port "$PORT" --workers "$WORKERS"
-python -m debug_eval.generate --model-key "$MODEL" --dataset debugbench $DB_SAMPLE --run-name "$RUN" --port "$PORT" --workers "$WORKERS"
-stop_server
+# ---- 1. answers (JUDGE_ONLY=yes: answers are already there, skip to tests + judge) ----
+if [ "${JUDGE_ONLY:-no}" != "yes" ]; then
+    start_server "$MODEL" "$PORT"
+    python -m debug_eval.generate --model-key "$MODEL" --dataset mdeval     $MD_SAMPLE --run-name "$RUN" --port "$PORT" --workers "$WORKERS"
+    python -m debug_eval.generate --model-key "$MODEL" --dataset debugbench $DB_SAMPLE --run-name "$RUN" --port "$PORT" --workers "$WORKERS"
+    stop_server
+fi
 
 # ---- 2. tests (MdEval Python; other languages are marked not_run) ----
 rm -f "results/$RUN/tests/mdeval/${MODEL}_gold.jsonl" "results/$RUN/tests/mdeval/${MODEL}.jsonl"

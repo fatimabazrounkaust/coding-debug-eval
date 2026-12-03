@@ -6,6 +6,7 @@
 #     bash scripts/submit.sh full all                  # full run, every model
 #     bash scripts/submit.sh full glm4.7 kimi-k2.6     # only these models
 #     bash scripts/submit.sh list                      # show models and what each asks for
+#     JUDGE_ONLY=yes bash scripts/submit.sh full qwen3.8-27b   # answers done: only tests + judge
 #
 # Emails go to MAIL_USER (set it once: export MAIL_USER=you@kaust.edu.sa).
 set -euo pipefail
@@ -38,6 +39,6 @@ for m in "$@"; do
     echo -n "$m: $nodes node(s) x $gpus GPU(s), $constraint, $time -> "
     sbatch --job-name="eval-$MODE-$m" --nodes="$nodes" --ntasks-per-node=1 --gpus-per-node="$gpus" \
         --constraint="$constraint" --time="$time" --mem="${mem}G" --cpus-per-task="$cpus" \
-        $MAIL --export=ALL,MODEL="$m",SMOKE="$SMOKE" scripts/run_model.sh
+        $MAIL --export=ALL,MODEL="$m",SMOKE="$SMOKE",JUDGE_ONLY="${JUDGE_ONLY:-no}" scripts/run_model.sh
 done
 echo "Watch: squeue -u \$USER --start"

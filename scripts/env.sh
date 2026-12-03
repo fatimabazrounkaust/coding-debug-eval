@@ -96,8 +96,15 @@ start_vllm() {
         visible=$(echo "$visible" | cut -d, -f1)      # one GPU: the first one
     fi
     VLLM_LOG=logs/vllm_${key}_${SLURM_JOB_ID:-local}.log
-    echo "Starting vLLM: $hf_id on port $port, $nodes node(s) x $gpus GPU(s) (log: $VLLM_LOG)"
-    CUDA_VISIBLE_DEVICES=$visible HF_HUB_OFFLINE=1 vllm serve "$hf_id" --port "$port" --host 127.0.0.1 \
+    # Serve the downloaded folder itself, not the repo name: offline, huggingface_hub refuses a
+    # repo whose cache is missing files vLLM never reads (e.g. gpt-oss original/ and metal/).
+    # --served-model-name keeps the name our client asks for.
+    local snap
+    snap=$(ls -d "$HF_HOME/hub/models--${hf_id//\//--}/snapshots/"*/ 2>/dev/null | head -1)
+    [ -n "$snap" ] || { echo "ERROR: $hf_id is not downloaded (no $HF_HOME/hub/models--${hf_id//\//--})"; return 1; }
+    echo "Starting vLLM: $hf_id from $snap on port $port, $nodes node(s) x $gpus GPU(s) (log: $VLLM_LOG)"
+    CUDA_VISIBLE_DEVICES=$visible HF_HUB_OFFLINE=1 vllm serve "$snap" --served-model-name "$hf_id" \
+        --port "$port" --host 127.0.0.1 \
         --gpu-memory-utilization 0.90 $parallel $args > "$VLLM_LOG" 2>&1 &
     VLLM_PID=$!
     # Big models take a while to load; multi-GPU ones up to an hour.
