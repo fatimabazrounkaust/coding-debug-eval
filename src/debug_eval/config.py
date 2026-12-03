@@ -11,13 +11,18 @@ def load_config(path=CONFIG_PATH):
         return yaml.safe_load(f)
 
 
+DEFAULTS = {"server": "vllm", "nodes": 1, "gpus_per_node": 1, "constraint": "a100",
+            "time": "08:00:00", "num_parallel": 1}
+
+
 def model_settings(key, path=CONFIG_PATH):
+    """A model's (or the judge's) settings, with defaults filled in."""
     cfg = load_config(path)
     if key == cfg["judge"]["key"]:
-        return cfg["judge"]
+        return {**DEFAULTS, **cfg["judge"]}
     if key not in cfg["models"]:
         raise SystemExit(f"Unknown model key '{key}'. Known: {', '.join(cfg['models'])}")
-    return cfg["models"][key]
+    return {**DEFAULTS, **cfg["models"][key]}
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""Talk to a vLLM server through its OpenAI-compatible API (http://127.0.0.1:PORT/v1).
+"""Talk to a model server: vLLM (OpenAI-compatible API, http://127.0.0.1:PORT/v1) or Ollama.
 
 Uses only the Python standard library, so no extra packages are needed.
 DRY_RUN mode returns a fake answer without any server; it is used to test the pipeline.
@@ -39,6 +39,34 @@ class VLLMClient:
         seconds = time.time() - start
         text = data["choices"][0]["message"].get("content") or ""
         return text, seconds, data.get("usage", {})
+
+
+class OllamaClient:
+    """Talk to an Ollama server (http://127.0.0.1:PORT) through its own /api/chat.
+
+    Used for models vLLM can't run on A100s (DeepSeek V4). Thinking is switched off with
+    Ollama's own "think": false, and the settings match the vLLM runs (temperature, max tokens).
+    """
+
+    def __init__(self, base_url, model, temperature=0.0, max_tokens=4096, num_ctx=16384, timeout=1800):
+        self.url = base_url.rstrip("/") + "/api/chat"
+        self.model = model
+        self.options = {"temperature": temperature, "num_predict": max_tokens, "num_ctx": num_ctx}
+        self.timeout = timeout
+
+    def chat(self, messages):
+        """Send one chat request. Returns (answer_text, seconds, usage dict like vLLM's)."""
+        body = {"model": self.model, "messages": messages, "stream": False,
+                "think": False, "options": self.options}
+        req = urllib.request.Request(self.url, data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"})
+        start = time.time()
+        with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            data = json.loads(resp.read())
+        seconds = time.time() - start
+        text = (data.get("message") or {}).get("content") or ""
+        usage = {"completion_tokens": data.get("eval_count"), "prompt_tokens": data.get("prompt_eval_count")}
+        return text, seconds, usage
 
 
 class DryRunClient:

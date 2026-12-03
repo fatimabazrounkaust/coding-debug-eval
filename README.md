@@ -33,9 +33,25 @@ Each step is resumable: re-running skips the tasks it has already done, and noth
 | CUDABeaver (`data/CUDABeaver`) | CUDA kernel bugs | later (needs the A100 arch setting) |
 
 ## Models
-See `configs/models.yaml`: 6 big, 3 small, plus the judge.
-- Names marked `check_id: true` must be confirmed on Hugging Face before downloading.
-- Qwen3-Coder-Next and Kimi-Dev-72B need a 4-bit checkpoint to fit on 1 GPU. That repo is not chosen yet.
+`configs/models.yaml`: 7 models + the judge (gpt-oss-120b).
+| Group | Models | Server | GPUs |
+|---|---|---|---|
+| single_gpu | Qwen3.8-27B (comparison), Gemma 4 31B, Nemotron 3.5 Lightning, Qwen3-Coder-Next (4-bit) | vLLM | 1 |
+| multi_gpu | DeepSeek V4-Flash (4-bit GGUF) | Ollama | 3 |
+| multi_gpu | GLM-4.7 (FP8) | vLLM | 8 (one 8-GPU node) |
+| multi_gpu | Kimi K2.6 (INT4) | vLLM + Ray | 3 nodes x 4 |
+
+Thinking is off for every model. DeepSeek V4 runs through Ollama because vLLM has no A100 support for its attention.
+
+## Running the evaluation
+```bash
+export MAIL_USER=you@kaust.edu.sa
+bash scripts/submit.sh list                 # what each model asks Slurm for
+bash scripts/submit.sh smoke all            # 26 tasks per model, to check every model loads
+bash scripts/submit.sh full all             # the real run
+bash scripts/submit.sh full glm4.7          # one model (resubmit = continue where it stopped)
+bash scripts/summary.sh full                # tables
+```
 
 ## On Ibex (first time)
 Run these on the **login node**, from the repo root:
@@ -46,7 +62,7 @@ bash scripts/download_models.sh qwen3.8-27b gpt-oss-120b  # models for the pilot
 ```
 Then submit the pilot:
 ```bash
-sbatch scripts/run_pilot.sh
+bash scripts/submit.sh smoke all
 ```
 
 The pilot asks Qwen3.8-27B to fix 18 Python tasks: 10 from MdEval and 8 from DebugBench, 2 per bug type. It then:

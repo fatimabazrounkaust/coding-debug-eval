@@ -4,3 +4,4 @@ tqdm
 # transformers 5.15+ makes Gemma 4's head_dim "per layer", and vLLM 0.24 cannot start
 # Gemma 4 with it (AmbiguousGlobalPerLayerAttributeError). Keep below 5.15 for vLLM 0.24.
 transformers<5.15
+ray[cgraph]

@@ -19,7 +19,7 @@ from tqdm import tqdm
 from .config import load_config, model_settings
 from .datasets import balanced_sample, load_tasks
 from .extract import extract_explanation, extract_fixed_code, strip_thinking
-from .llm import DryRunClient, VLLMClient
+from .llm import DryRunClient, OllamaClient, VLLMClient
 
 
 def answers_path(run_name, dataset, model_key):
@@ -78,6 +78,9 @@ def main():
             return (f"```\n{code}\n```" if task["answer_format"] == "markdown_code"
                     else f"<code>\n{code}\n</code>\n<exp>\ndry run\n</exp>")
         client = DryRunClient(fake)
+    elif settings["server"] == "ollama":
+        client = OllamaClient(f"http://127.0.0.1:{args.port}", model=settings["ollama_name"],
+                              temperature=gen["temperature"], max_tokens=gen["max_tokens"])
     else:
         client = VLLMClient(f"http://127.0.0.1:{args.port}/v1", model=settings["hf_id"],
                             temperature=gen["temperature"], max_tokens=gen["max_tokens"],
@@ -92,7 +95,8 @@ def main():
         row = {k: v for k, v in task.items() if k != "messages"}
         row.update({
             "model_key": args.model_key,
-            "hf_id": settings["hf_id"],
+            "hf_id": settings.get("hf_id") or settings.get("gguf_dir", ""),
+            "server": settings["server"],
             "precision": settings.get("precision", ""),
             "prompt": task["messages"],
             "answer": answer,                  # raw, including any thinking

@@ -6,7 +6,7 @@
 #SBATCH --constraint=a100
 #SBATCH --cpus-per-task=16
 #SBATCH --mem=128G
-#SBATCH --array=0-8
+#SBATCH --array=0-6
 #SBATCH --output=logs/%x_%A_%a.out
 #SBATCH --error=logs/%x_%A_%a.err
 #SBATCH --mail-type=END,FAIL

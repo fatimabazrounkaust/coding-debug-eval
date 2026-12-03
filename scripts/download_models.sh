@@ -18,6 +18,9 @@ fi
 
 FAILED=""
 for key in $KEYS; do
+    if [ "$(setting "$key" server)" = "ollama" ]; then
+        echo "=== $key: Ollama model (GGUF files in $(setting "$key" gguf_dir)), skipped"; continue
+    fi
     hf_id=$(setting "$key" hf_id)
     echo "=== $key -> $hf_id"
     # Run again = resume: files already downloaded are skipped.

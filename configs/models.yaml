@@ -1,37 +1,49 @@
-# Models for the debugging evaluation.
-# Single-GPU group: served by vLLM on 1 A100 80 GB. Big multi-GPU group (DeepSeek V4-Flash,
-# GLM-4.7, Kimi K2.6): added once the DeepSeek V4 Ollama test is in.
-# hf_id: the Hugging Face repo to download and serve.
-# check_id: true = I could not confirm the exact Hugging Face name; check it on huggingface.co
-#           before downloading (run scripts/download_models.sh, it stops if the name is wrong).
-# chat_kwargs: passed to the chat template (used to switch thinking off, as in the earlier runs).
-# vllm_args: extra flags for `vllm serve`. Vision models get --limit-mm-per-prompt {"image":0,"video":0}
-#            so vLLM loads them text only (we send no images; the image warm-up crashed the pilot).
+# Models for the debugging evaluation (7 models + the judge).
+#
+# Per model:
+#   hf_id          Hugging Face repo to download and serve (vLLM models)
+#   server         vllm (default) or ollama
+#   nodes          number of Ibex nodes for the model (default 1)
+#   gpus_per_node  A100 80 GB GPUs per node (default 1). vLLM splits the model over them:
+#                  tensor parallel = gpus_per_node, pipeline parallel = nodes (2+ nodes use Ray)
+#   constraint     Slurm node type: a100 (any), 4gpus (4-GPU nodes), 8gpus (8-GPU nodes)
+#   time           Slurm time limit for one full run of this model
+#   size           group in the results: single_gpu or multi_gpu
+#   chat_kwargs    passed to the chat template: switches thinking off (each family has its own key)
+#   vllm_args      extra flags for `vllm serve`. Vision models get --limit-mm-per-prompt ... so
+#                  vLLM loads them text only (we send no images)
+#   Ollama models: gguf_dir (folder with the GGUF files), ollama_name, num_parallel (answers at once)
 
 models:
-  # ---------- Single GPU (results from the run of Dec 1) ----------
-  qwen3.8-27b:
+  # ---------- Single GPU (1 × A100) ----------
+  qwen3.8-27b:                    # for comparison: the model behind the KSL assistant
     hf_id: Qwen/Qwen3.8-27B
     size: single_gpu
     family: Qwen
     type: general
     precision: bf16
+    constraint: a100
+    time: "08:00:00"
     chat_kwargs: {enable_thinking: false}
-    vllm_args: '--max-model-len 32768 --limit-mm-per-prompt {"image":0,"video":0}'   # text only: image/video input off
+    vllm_args: '--max-model-len 32768 --limit-mm-per-prompt {"image":0,"video":0}'
   gemma4-31b:
     hf_id: google/gemma-4-31B-it
     size: single_gpu
     family: Gemma
     type: general
     precision: bf16
+    constraint: a100
+    time: "08:00:00"
     chat_kwargs: {enable_thinking: false}
-    vllm_args: '--max-model-len 32768 --limit-mm-per-prompt {"image":0,"video":0}'   # text only: image/video input off
+    vllm_args: '--max-model-len 32768 --limit-mm-per-prompt {"image":0,"video":0}'
   nemotron3.5-lightning:
     hf_id: nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16
     size: single_gpu
     family: Nemotron
     type: general
     precision: bf16
+    constraint: a100
+    time: "08:00:00"
     chat_kwargs: {enable_thinking: false}
     vllm_args: "--max-model-len 32768 --trust-remote-code"
   qwen3-coder-next:
@@ -39,9 +51,52 @@ models:
     size: single_gpu
     family: Qwen
     type: coding specialist
-    precision: 4-bit
+    precision: 4-bit AWQ
+    constraint: a100
+    time: "08:00:00"
     vllm_args: "--max-model-len 32768"
+
+  # ---------- Multi GPU ----------
+  deepseek-v4-flash:              # 284B MoE (13B active). vLLM can't run V4 on A100; Ollama (llama.cpp) can
+    server: ollama
+    gguf_dir: /ibex/user/bazroufm/models/dsv4/UD-Q4_K_XL   # unsloth/DeepSeek-V4-Flash-GGUF, UD-Q4_K_XL, ~146 GB
+    ollama_name: deepseek-v4-flash-q4
+    num_parallel: 4               # answers at once (spare GPU memory holds 4 contexts)
+    size: multi_gpu
+    family: DeepSeek
+    type: general
+    precision: 4-bit GGUF (UD-Q4_K_XL)
+    nodes: 1
+    gpus_per_node: 3              # ~150 GB used of 240 GB (tested Dec 3)
+    constraint: a100
+    time: "12:00:00"
+  glm4.7:                         # 358B MoE (32B active), official FP8 (~360 GB)
+    hf_id: zai-org/GLM-4.7-FP8
+    size: multi_gpu
+    family: GLM
+    type: general
+    precision: fp8 (official)
+    nodes: 1
+    gpus_per_node: 8
+    constraint: 8gpus
+    time: "12:00:00"
+    chat_kwargs: {enable_thinking: false}
+    vllm_args: "--max-model-len 32768"
+  kimi-k2.6:                      # 1T MoE (32B active), official native INT4 (~595 GB), has a vision encoder
+    hf_id: moonshotai/Kimi-K2.6
+    size: multi_gpu
+    family: Kimi
+    type: general
+    precision: int4 (official, native)
+    nodes: 3                      # 3 × 4 A100 = 960 GB (one 8-GPU node, 640 GB, is too tight)
+    gpus_per_node: 4
+    constraint: 4gpus
+    time: "12:00:00"
+    chat_kwargs: {thinking: false}          # Kimi's "instant mode"
+    vllm_args: '--max-model-len 32768 --trust-remote-code --limit-mm-per-prompt {"image":0,"video":0}'
+
 # The judge: scores every answer (correctness) and every passing fix (best practice).
+# In multi-GPU jobs it runs on the first GPU of the first node after the model is stopped.
 judge:
   key: gpt-oss-120b
   hf_id: openai/gpt-oss-120b
