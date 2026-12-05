@@ -162,7 +162,8 @@ stop_ollama() {
     if [ -n "${OLLAMA_INSTANCE:-}" ]; then
         echo "Stopping Ollama"
         singularity instance stop "$OLLAMA_INSTANCE" > /dev/null 2>&1 || true
-        [ -n "${OLLAMA_PID:-}" ] && { wait "$OLLAMA_PID" 2>/dev/null || true; }        sleep 10
+        [ -n "${OLLAMA_PID:-}" ] && { wait "$OLLAMA_PID" 2>/dev/null || true; }       
+        sleep 10
     fi
     OLLAMA_INSTANCE=""; OLLAMA_PID=""
 }
