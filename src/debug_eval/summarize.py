@@ -50,10 +50,12 @@ def readable(judged, t):
 
 
 def fix_stats(task_ids, judged):
-    """(readable verdicts, passes, unreadable) for a set of tasks."""
+    """(readable verdicts, passes, unreadable) for a set of tasks.
+    Unreadable = judged, but the judge gave no readable verdict. Not judged yet is counted apart."""
     ok = [t for t in task_ids if readable(judged, t)]
     passes = sum(1 for t in ok if judged[t]["judge_pass"])
-    return len(ok), passes, len(task_ids) - len(ok)
+    unreadable = sum(1 for t in task_ids if t in judged and judged[t]["correctness"] is None)
+    return len(ok), passes, unreadable
 
 
 def write_csv(path, rows):
@@ -101,8 +103,10 @@ def main():
         n = len(ids)
 
         n_ok, passes, unread = fix_stats(ids, judged)
+        not_judged = sum(1 for t in ids if t not in judged)
         o = overall[model]
         o["tasks"] += n; o["readable"] += n_ok; o["passes"] += passes; o["unreadable"] += unread
+        o["not_judged"] = o.get("not_judged", 0) + not_judged
 
         ran = [t for t in ids if tests.get(t, {}).get("test_status") in ("passed", "failed", "timeout")]
         t_pass = sum(1 for t in ran if tests[t]["test_status"] == "passed")
@@ -123,7 +127,7 @@ def main():
         sizes = [changed_lines(answers[t]["buggy_code"], answers[t]["fixed_code"]) for t in ids]
         summary.append({
             "dataset": dataset, "model": model, "size": size_of(model), "tasks": n,
-            "judge_fix_%": pct(passes, n_ok), "judge_unreadable": unread,
+            "judge_fix_%": pct(passes, n_ok), "judge_unreadable": unread, "not_judged_yet": not_judged,
             "tests_run": len(ran), "test_pass_%": pct(t_pass, len(ran)),
             "judge_test_agree_%": pct(cnt["both_pass"] + cnt["both_fail"], len(both)),
             "best_practice_good_%": pct(good, len(bp)),
@@ -152,8 +156,9 @@ def main():
     overall_rows = sorted(({
         "model": m, "size": size_of(m), "tasks": o["tasks"],
         "judge_fix_%": pct(o["passes"], o["readable"]),
-        "fix_%_if_unreadable_failed": pct(o["passes"], o["tasks"]),
+        "fix_%_if_unreadable_failed": pct(o["passes"], o["readable"] + o["unreadable"]),
         "judge_unreadable": o["unreadable"], "unreadable_%": pct(o["unreadable"], o["tasks"]),
+        "not_judged_yet": o.get("not_judged", 0),
     } for m, o in overall.items()), key=lambda r: -(r["judge_fix_%"] or 0))
     for i, r in enumerate(overall_rows, 1):
         r["rank"] = i
