@@ -2,7 +2,8 @@
 
     python -m debug_eval.summarize --run-name full
 
-Fix rate everywhere = judge passes ÷ answers with a readable verdict (unreadable verdicts are
+Fix rate everywhere = judge passes ÷ answers with a readable verdict. verdict_at_lower_effort = verdicts the
+judge only reached at a lower effort than configured (the fallback when it gives none) (unreadable verdicts are
 left out and counted in their own column, so they never pass silently as failures or fixes).
 
 Files written to results/<run-name>/:
@@ -87,6 +88,7 @@ def main():
     args = ap.parse_args()
     run = Path("results") / args.run_name
     cfg_models = load_config()["models"]
+    judge_effort = load_config()["judge"]["reasoning_effort"]
     size_of = lambda m: cfg_models.get(m, {}).get("size", "?")
 
     summary, by_cat, by_lang, by_diff, agreement = [], [], [], [], []
@@ -104,6 +106,7 @@ def main():
 
         n_ok, passes, unread = fix_stats(ids, judged)
         not_judged = sum(1 for t in ids if t not in judged)
+        lower = sum(1 for t in ids if readable(judged, t) and judged[t].get("judge_effort") not in (None, judge_effort))
         o = overall[model]
         o["tasks"] += n; o["readable"] += n_ok; o["passes"] += passes; o["unreadable"] += unread
         o["not_judged"] = o.get("not_judged", 0) + not_judged
@@ -128,6 +131,7 @@ def main():
         summary.append({
             "dataset": dataset, "model": model, "size": size_of(model), "tasks": n,
             "judge_fix_%": pct(passes, n_ok), "judge_unreadable": unread, "not_judged_yet": not_judged,
+            "verdict_at_lower_effort": lower,
             "tests_run": len(ran), "test_pass_%": pct(t_pass, len(ran)),
             "judge_test_agree_%": pct(cnt["both_pass"] + cnt["both_fail"], len(both)),
             "best_practice_good_%": pct(good, len(bp)),

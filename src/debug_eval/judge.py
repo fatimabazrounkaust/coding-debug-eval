@@ -1,4 +1,4 @@
-"""Step 3: the judge (gpt-oss-120b, high reasoning) scores the answers.
+"""Step 3: the judge (gpt-oss-120b, reasoning effort from configs/models.yaml) scores the answers.
 
 Two separate prompts:
   1. correctness   -> every answer      (syntax_ok, bug_found, bug_fixed, new_bugs, rewrote_code, issues)
@@ -24,7 +24,7 @@ from .extract import extract_json, strip_thinking
 from .generate import answers_path, done_ids
 from .llm import DryRunClient, VLLMClient
 
-JUDGE_MAX_TOKENS = 16384  # high reasoning needs room to think before the JSON
+JUDGE_MAX_TOKENS = 32768  # room to reason before the JSON (at high, 16k cut off ~1-4% of verdicts)
 
 
 def fill(template, values):
@@ -39,16 +39,29 @@ def is_pass(verdict):
             and verdict.get("new_bugs") is False)
 
 
-def ask(client, prompt, required_key):
-    """Ask the judge; retry once if the JSON can't be read. Returns (verdict or None, raw text, seconds)."""
+# Every answer must get a verdict. The judge runs at the effort in configs/models.yaml (medium);
+# if it gives no readable verdict (usually: it reasoned until the token limit and never wrote the
+# JSON), it tries once more, then at the next lower effort, which reasons for less time and almost
+# always finishes. The effort that produced each verdict is saved, so the report can say how many.
+EFFORTS = ["high", "medium", "low"]
+
+
+def effort_ladder(configured):
+    lower = EFFORTS[EFFORTS.index(configured) + 1:]
+    return [configured, configured] + lower
+
+
+def ask(client, prompt, required_key, ladder):
+    """Ask the judge until a verdict can be read.
+    Returns (verdict or None, raw text of the last try, seconds, effort that gave the verdict)."""
     raw, total = "", 0.0
-    for _ in range(2):
-        raw, seconds, _ = client.chat([{"role": "user", "content": prompt}])
+    for effort in ladder:
+        raw, seconds, _ = client.chat([{"role": "user", "content": prompt}], reasoning_effort=effort)
         total += seconds
         verdict = extract_json(raw, required_key=required_key)
         if verdict is not None:
-            return verdict, raw, total
-    return None, raw, total
+            return verdict, raw, total, effort
+    return None, raw, total, None
 
 
 DRY_CORRECT = {"syntax_ok": True, "bug_found": True, "bug_fixed": "yes", "new_bugs": False,
@@ -73,6 +86,7 @@ def main():
     args = ap.parse_args()
 
     judge_cfg = load_config()["judge"]
+    ladder = effort_ladder(judge_cfg["reasoning_effort"])
     prompt_correct = Path(judge_cfg["prompts"]["correctness"]).read_text(encoding="utf-8")
     prompt_best = Path(judge_cfg["prompts"]["best_practice"]).read_text(encoding="utf-8")
 
@@ -107,14 +121,14 @@ def main():
                 "LANGUAGE": row["language"], "TASK_DESCRIPTION": row["task_description"],
                 "BUGGY_CODE": row["buggy_code"], "REFERENCE_CODE": row["reference_code"],
                 "BUG_EXPLANATION": row["bug_explanation"], "MODEL_ANSWER": strip_thinking(row["answer"])})
-            correct, raw1, s1 = ask(client, p1, "bug_fixed")
+            correct, raw1, s1, effort1 = ask(client, p1, "bug_fixed", ladder)
 
-            best, raw2, s2 = None, "", 0.0
+            best, raw2, s2, effort2 = None, "", 0.0, None
             if correct and is_pass(correct):
                 p2 = fill(prompt_best, {
                     "LANGUAGE": row["language"], "TASK_DESCRIPTION": row["task_description"],
                     "BUGGY_CODE": row["buggy_code"], "MODEL_FIX": row["fixed_code"]})
-                best, raw2, s2 = ask(client, p2, "overall")
+                best, raw2, s2, effort2 = ask(client, p2, "overall", ladder)
         except Exception as e:  # server error: skip, retried when the job is resubmitted
             print(f"  ERROR on {row['task_id']}: {e}")
             return None
@@ -128,6 +142,8 @@ def main():
             "raw_correctness": raw1 if correct is None else "",
             "raw_best_practice": raw2 if (raw2 and best is None) else "",
             "judge_seconds": round(s1 + s2, 2),
+            "judge_effort": effort1,           # reasoning effort that gave the correctness verdict
+            "judge_effort_best_practice": effort2,
         }
 
     with open(out, "a", encoding="utf-8") as f, ThreadPoolExecutor(args.workers) as pool:

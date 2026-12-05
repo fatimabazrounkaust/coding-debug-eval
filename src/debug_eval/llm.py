@@ -10,7 +10,7 @@ import urllib.request
 
 class VLLMClient:
     def __init__(self, base_url, model, temperature=0.0, max_tokens=4096,
-                 chat_kwargs=None, reasoning_effort=None, timeout=900):
+                 chat_kwargs=None, reasoning_effort=None, timeout=2400):
         self.url = base_url.rstrip("/") + "/chat/completions"
         self.model = model
         self.temperature = temperature
@@ -19,8 +19,9 @@ class VLLMClient:
         self.reasoning_effort = reasoning_effort
         self.timeout = timeout
 
-    def chat(self, messages):
-        """Send one chat request. Returns (answer_text, seconds, usage dict)."""
+    def chat(self, messages, reasoning_effort=None):
+        """Send one chat request. Returns (answer_text, seconds, usage dict).
+        reasoning_effort overrides the client's own setting for this one request."""
         body = {
             "model": self.model,
             "messages": messages,
@@ -29,8 +30,8 @@ class VLLMClient:
         }
         if self.chat_kwargs:
             body["chat_template_kwargs"] = self.chat_kwargs
-        if self.reasoning_effort:
-            body["reasoning_effort"] = self.reasoning_effort
+        if reasoning_effort or self.reasoning_effort:
+            body["reasoning_effort"] = reasoning_effort or self.reasoning_effort
         req = urllib.request.Request(self.url, data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"})
         start = time.time()
@@ -54,7 +55,7 @@ class OllamaClient:
         self.options = {"temperature": temperature, "num_predict": max_tokens, "num_ctx": num_ctx}
         self.timeout = timeout
 
-    def chat(self, messages):
+    def chat(self, messages, **_):
         """Send one chat request. Returns (answer_text, seconds, usage dict like vLLM's)."""
         body = {"model": self.model, "messages": messages, "stream": False,
                 "think": False, "options": self.options}
@@ -76,5 +77,5 @@ class DryRunClient:
         self.answer_fn = answer_fn
         self.model = "dry-run"
 
-    def chat(self, messages):
+    def chat(self, messages, **_):
         return self.answer_fn(messages), 0.0, {}
