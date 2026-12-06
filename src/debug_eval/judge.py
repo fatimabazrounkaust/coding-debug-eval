@@ -39,16 +39,12 @@ def is_pass(verdict):
             and verdict.get("new_bugs") is False)
 
 
-# Every answer must get a verdict. The judge runs at the effort in configs/models.yaml (medium);
-# if it gives no readable verdict (usually: it reasoned until the token limit and never wrote the
-# JSON), it tries once more, then at the next lower effort, which reasons for less time and almost
-# always finishes. The effort that produced each verdict is saved, so the report can say how many.
-EFFORTS = ["high", "medium", "low"]
-
-
+# Same judge setting for every answer, so the comparison is fair: the effort in
+# configs/models.yaml (medium), 32k tokens. If no readable verdict comes back (usually: the judge
+# reasoned until the token limit and never wrote the JSON), it asks once more at the same effort.
+# Still nothing: the answer is reported as "no verdict" (judge_unreadable), never judged differently.
 def effort_ladder(configured):
-    lower = EFFORTS[EFFORTS.index(configured) + 1:]
-    return [configured, configured] + lower
+    return [configured, configured]
 
 
 def ask(client, prompt, required_key, ladder):

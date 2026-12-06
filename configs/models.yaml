@@ -101,7 +101,7 @@ judge:
   key: gpt-oss-120b
   hf_id: openai/gpt-oss-120b
   precision: native 4-bit (MXFP4)
-  reasoning_effort: medium            # all models judged at medium (Dec 5); fallback to low if no verdict
+  reasoning_effort: medium            # all models judged at medium only (Dec 5); no lower-effort fallback
   vllm_args: "--max-model-len 65536"   # room for long answers + high reasoning
   prompts:
     correctness: prompts/judge_correctness_v1.txt
