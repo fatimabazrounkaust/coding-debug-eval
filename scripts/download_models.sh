@@ -21,10 +21,14 @@ for key in $KEYS; do
     if [ "$(setting "$key" server)" = "ollama" ]; then
         echo "=== $key: Ollama model (GGUF files in $(setting "$key" gguf_dir)), skipped"; continue
     fi
+    if [ "$(setting "$key" weights)" = "local" ]; then
+        echo "=== $key: downloaded onto the GPU nodes at the start of each job (weights: local), skipped"; continue
+    fi
     hf_id=$(setting "$key" hf_id)
     echo "=== $key -> $hf_id"
     # Run again = resume: files already downloaded are skipped.
-    if ! hf download "$hf_id" > /dev/null; then
+    # Skip extra copies some repos ship (gpt-oss: original/ and metal/, ~130 GB vLLM never reads)
+    if ! hf download "$hf_id" --exclude "original/*" "metal/*" > /dev/null; then
         echo "ERROR: $hf_id did not finish (see the hf error just above). Moving on to the next model."
         FAILED="$FAILED $key"
     fi

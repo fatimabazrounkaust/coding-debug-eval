@@ -12,7 +12,7 @@ def load_config(path=CONFIG_PATH):
 
 
 DEFAULTS = {"server": "vllm", "nodes": 1, "gpus_per_node": 1, "constraint": "a100",
-            "time": "08:00:00", "num_parallel": 1}
+            "time": "08:00:00", "num_parallel": 1, "weights": "hf_cache"}
 
 
 def model_settings(key, path=CONFIG_PATH):

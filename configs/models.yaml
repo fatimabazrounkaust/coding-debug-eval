@@ -13,6 +13,9 @@
 #   vllm_args      extra flags for `vllm serve`. Vision models get --limit-mm-per-prompt ... so
 #                  vLLM loads them text only (we send no images)
 #   Ollama models: gguf_dir (folder with the GGUF files), ollama_name, num_parallel (answers at once)
+#   weights        hf_cache (default): served from /ibex/user/$USER/hf_cache (downloaded once, kept)
+#                  local: downloaded at the start of each job onto every node's own drive
+#                  (/local, 5.7-12 TB, not in the /ibex/user quota) and deleted when the job ends
 
 models:
   # ---------- Single GPU (1 × A100) ----------
@@ -79,7 +82,8 @@ models:
     nodes: 1
     gpus_per_node: 8
     constraint: 8gpus
-    time: "12:00:00"
+    weights: local                # ~3.5 h download at the start of each job
+    time: "16:00:00"
     chat_kwargs: {enable_thinking: false}
     vllm_args: "--max-model-len 32768"
   kimi-k2.6:                      # 1T MoE (32B active), official native INT4 (~595 GB), has a vision encoder
@@ -91,7 +95,8 @@ models:
     nodes: 3                      # 3 × 4 A100 = 960 GB (one 8-GPU node, 640 GB, is too tight)
     gpus_per_node: 4
     constraint: 4gpus
-    time: "12:00:00"
+    weights: local                # ~6 h download at the start of each job, all 3 nodes at once
+    time: "24:00:00"
     chat_kwargs: {thinking: false}          # Kimi's "instant mode"
     vllm_args: '--max-model-len 32768 --trust-remote-code --limit-mm-per-prompt {"image":0,"video":0}'
 

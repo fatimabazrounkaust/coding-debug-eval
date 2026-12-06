@@ -17,7 +17,7 @@ set -euo pipefail
 mkdir -p logs
 source scripts/env.sh
 activate_python
-trap stop_server EXIT
+trap 'stop_server; clean_local' EXIT
 
 MODEL=${MODEL:?MODEL is not set; use scripts/submit.sh}
 SMOKE=${SMOKE:-no}
@@ -39,10 +39,12 @@ python -c "import torch; assert torch.cuda.is_available(), 'torch cannot see the
 
 # ---- 1. answers (JUDGE_ONLY=yes: answers are already there, skip to tests + judge) ----
 if [ "${JUDGE_ONLY:-no}" != "yes" ]; then
+    [ "$(setting "$MODEL" weights)" = "local" ] && fetch_local "$MODEL"
     start_server "$MODEL" "$PORT"
     python -m debug_eval.generate --model-key "$MODEL" --dataset mdeval     $MD_SAMPLE --run-name "$RUN" --port "$PORT" --workers "$WORKERS"
     python -m debug_eval.generate --model-key "$MODEL" --dataset debugbench $DB_SAMPLE --run-name "$RUN" --port "$PORT" --workers "$WORKERS"
     stop_server
+    clean_local          # weights not needed any more: free the node drives before judging
 fi
 
 # ---- 2. tests (MdEval Python; other languages are marked not_run) ----

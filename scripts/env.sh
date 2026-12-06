@@ -74,9 +74,40 @@ stop_ray() {
         srun --nodes=1 --ntasks=1 --overlap -w "$node" bash -c "cd '$PWD'; source scripts/env.sh; activate_python; ray stop --force" >/dev/null 2>&1 || true
     done
     ray stop --force > /dev/null 2>&1 || true
-    for pid in "${RAY_WORKER_PIDS[@]:-}"; do [ -n "$pid" ] && kill "$pid" 2>/dev/null; done
+    for pid in "${RAY_WORKER_PIDS[@]:-}"; do [ -n "$pid" ] && { kill "$pid" 2>/dev/null || true; }; done
     unset RAY_ADDRESS VLLM_HOST_IP
     RAY_WORKER_PIDS=()
+}
+
+# ---------------------------------------------------------------- local weights
+# Models with `weights: local` are downloaded at the start of the job onto each node's own drive
+# (/local: 5.7 TB on 4-GPU nodes, 12 TB on 8-GPU nodes; not in the /ibex/user quota) and deleted
+# when the job ends. Every node of the job gets the same path, which multi-node vLLM needs.
+LOCAL_ROOT=/local/$USER/models
+
+local_dir() { echo "$LOCAL_ROOT/$(setting "$1" hf_id | tr '/' '_')"; }
+
+fetch_local() {     # fetch_local <key>: download on every node of the job at once
+    local key=$1 hf_id dir
+    hf_id=$(setting "$key" hf_id); dir=$(local_dir "$key")
+    LOCAL_WEIGHTS_DIR=$dir
+    echo "Downloading $hf_id to $dir on every node: $(date)"
+    srun --nodes="${SLURM_JOB_NUM_NODES:-1}" --ntasks-per-node=1 --overlap bash -c "
+        set -e; cd '$PWD'; source scripts/env.sh; activate_python
+        mkdir -p '$dir'
+        echo \"\$(hostname): free on /local: \$(df -h /local | tail -1 | awk '{print \$4}')\"
+        hf download '$hf_id' --local-dir '$dir' --exclude 'original/*' 'metal/*' > /dev/null
+        echo \"\$(hostname): done, \$(du -sh '$dir' | cut -f1)\"" \
+        || { echo "ERROR: download of $hf_id failed on at least one node"; return 1; }
+    echo "Download finished: $(date)"
+}
+
+clean_local() {     # delete the local copy on every node (also runs if the job fails)
+    [ -n "${LOCAL_WEIGHTS_DIR:-}" ] || return 0
+    echo "Deleting $LOCAL_WEIGHTS_DIR on every node"
+    srun --nodes="${SLURM_JOB_NUM_NODES:-1}" --ntasks-per-node=1 --overlap \
+        rm -rf "$LOCAL_WEIGHTS_DIR" > /dev/null 2>&1 || true
+    LOCAL_WEIGHTS_DIR=""
 }
 
 # ---------------------------------------------------------------- vLLM
@@ -100,8 +131,13 @@ start_vllm() {
     # repo whose cache is missing files vLLM never reads (e.g. gpt-oss original/ and metal/).
     # --served-model-name keeps the name our client asks for.
     local snap
-    snap=$(ls -d "$HF_HOME/hub/models--${hf_id//\//--}/snapshots/"*/ 2>/dev/null | head -1)
-    [ -n "$snap" ] || { echo "ERROR: $hf_id is not downloaded (no $HF_HOME/hub/models--${hf_id//\//--})"; return 1; }
+    if [ "$(setting "$key" weights)" = "local" ]; then
+        snap=$(local_dir "$key")
+        [ -f "$snap/config.json" ] || { echo "ERROR: $snap has no config.json (run fetch_local first)"; return 1; }
+    else
+        snap=$(ls -d "$HF_HOME/hub/models--${hf_id//\//--}/snapshots/"*/ 2>/dev/null | head -1)
+        [ -n "$snap" ] || { echo "ERROR: $hf_id is not downloaded (no $HF_HOME/hub/models--${hf_id//\//--})"; return 1; }
+    fi
     echo "Starting vLLM: $hf_id from $snap on port $port, $nodes node(s) x $gpus GPU(s) (log: $VLLM_LOG)"
     CUDA_VISIBLE_DEVICES=$visible HF_HUB_OFFLINE=1 vllm serve "$snap" --served-model-name "$hf_id" \
         --port "$port" --host 127.0.0.1 \
@@ -162,7 +198,7 @@ stop_ollama() {
     if [ -n "${OLLAMA_INSTANCE:-}" ]; then
         echo "Stopping Ollama"
         singularity instance stop "$OLLAMA_INSTANCE" > /dev/null 2>&1 || true
-        [ -n "${OLLAMA_PID:-}" ] && { wait "$OLLAMA_PID" 2>/dev/null || true; }       
+        [ -n "${OLLAMA_PID:-}" ] && { wait "$OLLAMA_PID" 2>/dev/null || true; }
         sleep 10
     fi
     OLLAMA_INSTANCE=""; OLLAMA_PID=""
