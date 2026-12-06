@@ -35,7 +35,9 @@ for m in "$@"; do
     constraint=$(setting "$m" constraint); time=$(setting "$m" time)
     # Smoke tests are short, except models that first download onto the nodes (weights: local)
     [ "$SMOKE" = "yes" ] && [ "$(setting "$m" weights)" != "local" ] && time="02:00:00"
-    mem=$(( 120 * gpus )); [ $mem -gt 480 ] && mem=480     # host RAM per node, GB (Ibex: max 120 GB per A100)
+    # Host RAM per node, GB: Ibex allows max 120 GB per A100, and its 4-GPU nodes have ~457 GB,
+    # so 110 GB per GPU, capped at 440 GB (fits every A100 node; vLLM keeps the model on the GPUs)
+    mem=$(( 110 * gpus )); [ $mem -gt 440 ] && mem=440
     cpus=$(( 8 * gpus )); [ $cpus -gt 64 ] && cpus=64
     echo -n "$m: $nodes node(s) x $gpus GPU(s), $constraint, $time -> "
     sbatch --job-name="eval-$MODE-$m" --nodes="$nodes" --ntasks-per-node=1 --gpus-per-node="$gpus" \
