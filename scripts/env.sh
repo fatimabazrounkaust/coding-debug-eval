@@ -83,19 +83,21 @@ stop_ray() {
 # Models with `weights: local` are downloaded at the start of the job onto each node's own drive
 # (/local: 5.7 TB on 4-GPU nodes, 12 TB on 8-GPU nodes; not in the /ibex/user quota) and deleted
 # when the job ends. Every node of the job gets the same path, which multi-node vLLM needs.
-LOCAL_ROOT=/local/$USER/models
+LOCAL_ROOT=/local/scratch/models   # per-job folder Slurm makes on each node (writable, wiped at job end)
 
 local_dir() { echo "$LOCAL_ROOT/$(setting "$1" hf_id | tr '/' '_')"; }
 
 fetch_local() {     # fetch_local <key>: download on every node of the job at once
-    local key=$1 hf_id dir
-    hf_id=$(setting "$key" hf_id); dir=$(local_dir "$key")
+    local key=$1 hf_id dir need_gb
+    hf_id=$(setting "$key" hf_id); dir=$(local_dir "$key"); need_gb=$(setting "$key" local_gb)
     LOCAL_WEIGHTS_DIR=$dir
     echo "Downloading $hf_id to $dir on every node: $(date)"
     srun --nodes="${SLURM_JOB_NUM_NODES:-1}" --ntasks-per-node=1 --overlap bash -c "
         set -e; cd '$PWD'; source scripts/env.sh; activate_python
+        avail=\$(df -BG --output=avail /local/scratch | tail -1 | tr -dc 0-9)
+        echo \"\$(hostname): \${avail}G free on /local/scratch, need $need_gb G\"
+        [ \"\$avail\" -ge $need_gb ] || { echo \"ERROR: not enough space on \$(hostname)\"; exit 1; }
         mkdir -p '$dir'
-        echo \"\$(hostname): free on /local: \$(df -h /local | tail -1 | awk '{print \$4}')\"
         hf download '$hf_id' --local-dir '$dir' --exclude 'original/*' 'metal/*' > /dev/null
         echo \"\$(hostname): done, \$(du -sh '$dir' | cut -f1)\"" \
         || { echo "ERROR: download of $hf_id failed on at least one node"; return 1; }
